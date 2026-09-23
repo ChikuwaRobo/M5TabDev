@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(m5tabpad_gesture_tests C)
+enable_testing()
+add_executable(gesture_tests test_gesture.c ../main/gesture.c)
+target_include_directories(gesture_tests PRIVATE ../main)
+set_property(TARGET gesture_tests PROPERTY C_STANDARD 11)
+add_test(NAME gestures COMMAND gesture_tests)
