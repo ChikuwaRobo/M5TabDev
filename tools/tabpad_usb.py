@@ -27,6 +27,10 @@ CMD_SET_MODE = 0x03
 CMD_TRACE = 0x04
 CMD_TRACE_RAW = 0x05
 CMD_TOUCH_RAW = 0x06
+CMD_MATRIX_CONTROL = 0x07
+CMD_MATRIX_INFO = 0x08
+CMD_MATRIX_PACKET = 0x09
+CMD_MATRIX_PROFILE = 0x0a
 CMD_OTA_BEGIN = 0x10
 CMD_OTA_DATA = 0x11
 CMD_OTA_END = 0x12
@@ -191,6 +195,22 @@ class WinUSB:
 
     def touch_raw(self, cursor):
         return self.command(CMD_TOUCH_RAW, struct.pack("<I", cursor),
+                            allow_no_update=True)
+
+    def matrix_control(self, enabled):
+        self.command(CMD_MATRIX_CONTROL, bytes((int(enabled),)))
+
+    def matrix_info(self):
+        return self.command(CMD_MATRIX_INFO)
+
+    def matrix_packet(self, sequence, index):
+        return self.command(CMD_MATRIX_PACKET,
+                            struct.pack("<IB", sequence, index),
+                            allow_no_update=True)
+
+    def matrix_profile(self, sequence):
+        return self.command(CMD_MATRIX_PROFILE,
+                            struct.pack("<I", sequence),
                             allow_no_update=True)
 
 

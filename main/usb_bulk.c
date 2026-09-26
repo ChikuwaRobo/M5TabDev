@@ -30,6 +30,10 @@
 #define BULK_CMD_TRACE 0x04U
 #define BULK_CMD_TRACE_RAW 0x05U
 #define BULK_CMD_TOUCH_RAW 0x06U
+#define BULK_CMD_MATRIX_CONTROL 0x07U
+#define BULK_CMD_MATRIX_INFO 0x08U
+#define BULK_CMD_MATRIX_PACKET 0x09U
+#define BULK_CMD_MATRIX_PROFILE 0x0aU
 #define BULK_CMD_OTA_BEGIN 0x10U
 #define BULK_CMD_OTA_DATA 0x11U
 #define BULK_CMD_OTA_END 0x12U
@@ -43,7 +47,7 @@
 #define BULK_BAD_OFFSET 5U
 #define BULK_NO_UPDATE 6U
 #define BULK_UNSUPPORTED 7U
-#define BULK_MAX_REPLY 128U
+#define BULK_MAX_REPLY 160U
 
 static atomic_bool update_active;
 static bool update_ready;
@@ -299,6 +303,41 @@ static void handle_request(const uint8_t *frame, uint16_t length)
         reply_size = 24U + raw.length;
         break;
     }
+    case BULK_CMD_MATRIX_CONTROL:
+        if (length != 1 || data[0] > 1) status = BULK_BAD_REQUEST;
+        else if (atomic_load(&controller_kind) != 2) status = BULK_UNSUPPORTED;
+        else st712x_fast_set_matrix(data[0] != 0);
+        break;
+    case BULK_CMD_MATRIX_INFO: {
+        if (length != 0) { status = BULK_BAD_REQUEST; break; }
+        if (atomic_load(&controller_kind) != 2) { status = BULK_UNSUPPORTED; break; }
+        st712x_matrix_info_t info;
+        st712x_fast_get_matrix_info(&info);
+        reply[0] = info.state;
+        reply[1] = info.packet_count;
+        put16(reply + 2, info.base_address);
+        put32(reply + 4, info.sequence);
+        put64(reply + 8, info.timestamp_us);
+        put32(reply + 16, info.read_us);
+        put32(reply + 20, info.errors);
+        reply[24] = info.proximity_supported;
+        reply_size = 25;
+        break;
+    }
+    case BULK_CMD_MATRIX_PACKET:
+        if (length != 5) status = BULK_BAD_REQUEST;
+        else if (atomic_load(&controller_kind) != 2) status = BULK_UNSUPPORTED;
+        else if (st712x_fast_get_matrix_packet(get32(data), data[4], reply))
+            reply_size = ST712X_MATRIX_PACKET_BYTES;
+        else status = BULK_NO_UPDATE;
+        break;
+    case BULK_CMD_MATRIX_PROFILE:
+        if (length != 4) status = BULK_BAD_REQUEST;
+        else if (atomic_load(&controller_kind) != 2) status = BULK_UNSUPPORTED;
+        else if (st712x_fast_get_profile(get32(data), reply))
+            reply_size = ST712X_PROFILE_BYTES;
+        else status = BULK_NO_UPDATE;
+        break;
     case BULK_CMD_OTA_BEGIN: status = begin_update(data, length); break;
     case BULK_CMD_OTA_DATA: status = write_update(data, length); break;
     case BULK_CMD_OTA_END:

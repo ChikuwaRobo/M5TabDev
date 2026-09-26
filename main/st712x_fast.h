@@ -8,6 +8,21 @@
 #include "st712x_frame.h"
 
 #define ST712X_RAW_RING_SIZE 64
+#define ST712X_MATRIX_MAX_PACKETS 32
+#define ST712X_MATRIX_PACKET_BYTES 101
+#define ST712X_PROFILE_BYTES 145
+
+typedef struct {
+    uint8_t state; /* 0=off, 1=2D waiting, 2=2D ready, 3=I2C error,
+                      4=unsupported, 5=1D ready, 6=1D waiting */
+    uint8_t packet_count;
+    uint16_t base_address;
+    uint32_t sequence;
+    uint64_t timestamp_us;
+    uint32_t read_us;
+    uint32_t errors;
+    uint8_t proximity_supported;
+} st712x_matrix_info_t;
 
 typedef struct {
     uint32_t sequence;
@@ -39,3 +54,11 @@ void st712x_fast_get_stats(st712x_fast_stats_t *stats);
 /* cursor=UINT32_MAX returns the latest report; otherwise the oldest report
    whose sequence is at least cursor. Returns false when no report is ready. */
 bool st712x_fast_get_raw(uint32_t cursor, st712x_raw_frame_t *out);
+/* Opt-in difference matrix. Only the touch task touches the I2C device.
+   The caller must refresh 'true' at least once every 3 seconds. */
+void st712x_fast_set_matrix(bool enabled);
+void st712x_fast_get_matrix_info(st712x_matrix_info_t *out);
+bool st712x_fast_get_matrix_packet(uint32_t sequence, uint8_t index,
+                                   uint8_t out[ST712X_MATRIX_PACKET_BYTES]);
+bool st712x_fast_get_profile(uint32_t sequence,
+                             uint8_t out[ST712X_PROFILE_BYTES]);

@@ -33,6 +33,10 @@
 | `0x04` TRACE | 次に読む記録番号 u32。`0xffffffff` は最新 | 記録番号 u32、時刻 ms u32、接点数 u8、最初の 2 接点の ID u8・X/Y i16、最初のマウスイベントの X/Y i16・イベント数 u8・ボタン u8、高速経路フラグ u8、GT911 生 ID 2 個を各 4 bit で格納した u8（`0xff` は未取得）。記録がなければ状態コード 6 |
 | `0x05` TRACE_RAW | 有効化 1 / 無効化 0 の u8 | なし。GT911 経路のみ診断中に追加の I²C 読み取りを行う |
 | `0x06` TOUCH_RAW | 次に読む記録番号 u32。`0xffffffff` は最新 | ST712x の座標レポート原本。レコードがなければ状態 6、ST712x 以外なら状態 7 |
+| `0x07` MATRIX_CONTROL | 0=停止、1=有効の u8 | なし。ST712x の差分データ取得要求。1 は 3 秒以内に再送する |
+| `0x08` MATRIX_INFO | なし | state u8、package count u8、base address u16、sequence u32、timestamp µs u64、read duration µs u32、error count u32、Prox.Raw support u8 |
+| `0x09` MATRIX_PACKET | sequence u32、package index u8 | 指定 package の 101 バイト。古い sequence なら状態 6 |
+| `0x0a` MATRIX_PROFILE | sequence u32 | 1D Prox.Raw の 145 バイト（header と最大 72 word）。古い sequence なら状態 6 |
 | `0x10` OTA_BEGIN | image size u32、SHA-256 32 バイト | なし。空きスロットの消去を開始 |
 | `0x11` OTA_DATA | offset u32、画像データ 1～1020 バイト | なし。offset は直前までの転送長 |
 | `0x12` OTA_END | なし | なし。長さ・SHA-256・ESP-IDF イメージを検証し起動先を設定 |
@@ -40,6 +44,8 @@
 | `0x14` OTA_ABORT | なし | なし。進行中の更新を中止 |
 
 `TOUCH_RAW` 応答は記録番号 u32、取得開始時刻 µs u64、I²C 読み取り時間 µs u32、デコード結果 u8（0=異常、1=変化なし、2=更新）、IC FW u8、slot 数 u8、レジスタ長 u8、IC の X/Y 範囲各 u16、その後にレジスタ `0x0010` からの生バイト列が続きます。長さは `4 + 7 × slot 数` です。最新 64 レポートを保存し、要求した番号が古すぎる場合は最古の残存レポートを返します。取得は HID 用 I²C 読み取りを複製するだけで、Bulk 診断による追加の I²C 転送はありません。ST712x の接点 ID は slot 番号です。
+
+`MATRIX_CONTROL` の初期値は停止です。有効時に限り、タッチタスクが IC の `ExDiffEn` を設定し、座標更新に伴う差分 package を読みます。package を返さないファームウェアでは、IC の対応ビットがある場合に 1D Prox.Raw 取得へ切り替えます。1 回の取得後は差分報告／近接モードを解除し、最短 200 ms 間隔で再取得します。GUI が停止や異常終了した場合も、最後の有効要求から 3 秒で解除します。停止中は追加の I²C 読み取りを行いません。`MATRIX_INFO.state` は 0=停止、1=2D 待機、2=2D 取得済み、3=I²C エラー、4=非対応、5=1D 取得済み、6=1D 待機です。2D package は先頭 2 バイトが ID/Tx/Rx、続く 98 バイトが 7×7 ノードの差分値（符号付き 16 bit、上位バイト先）、最後が checksum です。1D Prox.Raw は 1 バイトのモードと最大 72 個の 16 bit 値です。X/Y チャンネル境界は IC の公開資料に記載がないため GUI 側で仮設定します。
 
 状態コードは `0` 成功、`1` 要求形式エラー、`2` 処理中、`3` デバイス I/O エラー、`4` SHA-256 不一致、`5` offset または画像長の不一致、`6` レポートなし／更新開始前、`7` 対象外のタッチ IC です。クライアントは各要求の応答を待ってから次を送ります。現行 CLI は 512 バイト単位で送信します。
 

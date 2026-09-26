@@ -24,7 +24,9 @@ class RawReportTests(unittest.TestCase):
                          (0x123, 0x234))
         self.assertEqual((report.active[0].screen_x, report.active[0].screen_y),
                          (1279 - 0x234, 0x123))
-        self.assertEqual(report.contacts[1].extra, b"\xaa\xbb\xcc")
+        self.assertEqual((report.contacts[1].area,
+                          report.contacts[1].intensity,
+                          report.contacts[1].reserved), (0xaa, 0xbb, 0xcc))
         self.assertEqual(len(tuple(csv_rows(report))), 2)
         self.assertEqual(len(CSV_HEADER), len(next(csv_rows(report))))
 
