@@ -26,6 +26,7 @@ CMD_STATS = 0x02
 CMD_SET_MODE = 0x03
 CMD_TRACE = 0x04
 CMD_TRACE_RAW = 0x05
+CMD_TOUCH_RAW = 0x06
 CMD_OTA_BEGIN = 0x10
 CMD_OTA_DATA = 0x11
 CMD_OTA_END = 0x12
@@ -34,6 +35,7 @@ CMD_OTA_ABORT = 0x14
 STATUS_TEXT = {
     0: "OK", 1: "bad request", 2: "busy", 3: "device I/O error",
     4: "SHA-256 mismatch", 5: "bad offset or incomplete image", 6: "no update",
+    7: "touch controller does not support raw coordinate reports",
 }
 
 
@@ -55,7 +57,7 @@ def win_call(dll, name, restype, argtypes):
 
 
 class WinUSB:
-    def __init__(self):
+    def __init__(self, timeout_ms=30000):
         if sys.platform != "win32":
             raise RuntimeError("This tool uses the Windows WinUSB driver")
         setupapi = ctypes.WinDLL("setupapi", use_last_error=True)
@@ -133,7 +135,7 @@ class WinUSB:
         set_policy = win_call(self.winusb, "WinUsb_SetPipePolicy", wintypes.BOOL,
                               [ctypes.c_void_p, ctypes.c_ubyte, ctypes.c_ulong,
                                wintypes.ULONG, ctypes.c_void_p])
-        timeout = wintypes.ULONG(30000)
+        timeout = wintypes.ULONG(timeout_ms)
         for endpoint in (EP_IN, EP_OUT):
             if not set_policy(self.interface, endpoint, 3, ctypes.sizeof(timeout),
                               ctypes.byref(timeout)):
@@ -159,7 +161,7 @@ class WinUSB:
             raise ctypes.WinError(ctypes.get_last_error())
         self.pending.extend(buffer.raw[:transferred.value])
 
-    def command(self, command, payload=b""):
+    def command(self, command, payload=b"", allow_no_update=False):
         if len(payload) > 1024:
             raise ValueError("Payload exceeds 1024 bytes")
         self.sequence += 1
@@ -173,7 +175,7 @@ class WinUSB:
             self._read_some()
         magic, version, reply_cmd, length, sequence = HEADER.unpack_from(self.pending)
         if (magic, version, reply_cmd, sequence) != (
-                MAGIC, VERSION, command | 0x80, self.sequence) or length > 64:
+                MAGIC, VERSION, command | 0x80, self.sequence) or length > 1024:
             raise RuntimeError("Unexpected USB response header")
         while len(self.pending) < HEADER.size + length:
             self._read_some()
@@ -181,9 +183,15 @@ class WinUSB:
         del self.pending[:HEADER.size + length]
         if not reply:
             raise RuntimeError("Empty USB response")
+        if reply[0] == 6 and allow_no_update:
+            return None
         if reply[0]:
             raise RuntimeError(f"Device rejected command: {STATUS_TEXT.get(reply[0], reply[0])}")
         return reply[1:]
+
+    def touch_raw(self, cursor):
+        return self.command(CMD_TOUCH_RAW, struct.pack("<I", cursor),
+                            allow_no_update=True)
 
 
 def print_status(device):

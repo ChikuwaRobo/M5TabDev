@@ -1,6 +1,7 @@
 #include "st712x_fast.h"
 
 #include <stdint.h>
+#include <string.h>
 
 #include "bsp/m5stack_tab5.h"
 #include "driver/gpio.h"
@@ -24,6 +25,11 @@ static int64_t last_read_us;
 static unsigned consecutive_errors;
 static gesture_sample_t cached;
 static st712x_fast_stats_t stats;
+static uint8_t firmware_version;
+static uint16_t sensor_max_x, sensor_max_y;
+static st712x_raw_frame_t raw_ring[ST712X_RAW_RING_SIZE];
+static uint32_t raw_sequence;
+static portMUX_TYPE raw_lock = portMUX_INITIALIZER_UNLOCKED;
 
 static esp_err_t open_io(uint32_t speed_hz)
 {
@@ -75,6 +81,9 @@ esp_err_t st712x_fast_init(void)
     }
     ESP_LOGI(TAG, "FW %u, raw range %ux%u, slots %u, I2C %lu Hz",
              firmware, max_x, max_y, max_slots, (unsigned long)io_speed_hz);
+    firmware_version = firmware;
+    sensor_max_x = max_x;
+    sensor_max_y = max_y;
 
     const gpio_config_t irq_cfg = {
         .pin_bit_mask = 1ULL << BSP_LCD_TOUCH_INT,
@@ -137,6 +146,23 @@ esp_err_t st712x_fast_read(gesture_sample_t *sample)
         consecutive_errors = 0;
         last_read_us = now_us;
         st712x_frame_result_t decoded = st712x_frame_decode(frame, bytes, max_slots, &cached);
+        /* Copy the bytes already used by HID. Debugging never issues another
+           I2C transaction and therefore does not delay the touch controller. */
+        st712x_raw_frame_t entry = {
+            .timestamp_us = (uint64_t)started_us,
+            .read_us = stats.last_read_us,
+            .result = (uint8_t)decoded,
+            .firmware = firmware_version,
+            .slots = max_slots,
+            .length = (uint8_t)bytes,
+            .max_x = sensor_max_x,
+            .max_y = sensor_max_y,
+        };
+        memcpy(entry.data, frame, bytes);
+        portENTER_CRITICAL(&raw_lock);
+        entry.sequence = ++raw_sequence;
+        raw_ring[(entry.sequence - 1U) % ST712X_RAW_RING_SIZE] = entry;
+        portEXIT_CRITICAL(&raw_lock);
         if (decoded == ST712X_FRAME_INVALID) {
             ++stats.errors;
             ESP_LOGW(TAG, "Invalid touch frame");
@@ -152,4 +178,23 @@ esp_err_t st712x_fast_read(gesture_sample_t *sample)
 void st712x_fast_get_stats(st712x_fast_stats_t *out)
 {
     if (out) *out = stats;
+}
+
+bool st712x_fast_get_raw(uint32_t cursor, st712x_raw_frame_t *out)
+{
+    if (!out) return false;
+    bool found = false;
+    portENTER_CRITICAL(&raw_lock);
+    if (raw_sequence != 0) {
+        uint32_t oldest = raw_sequence > ST712X_RAW_RING_SIZE ?
+                          raw_sequence - ST712X_RAW_RING_SIZE + 1U : 1U;
+        uint32_t selected = cursor == UINT32_MAX ? raw_sequence : cursor;
+        if (selected < oldest) selected = oldest;
+        if (selected <= raw_sequence) {
+            *out = raw_ring[(selected - 1U) % ST712X_RAW_RING_SIZE];
+            found = true;
+        }
+    }
+    portEXIT_CRITICAL(&raw_lock);
+    return found;
 }

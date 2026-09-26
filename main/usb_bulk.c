@@ -29,6 +29,7 @@
 #define BULK_CMD_SET_MODE 0x03U
 #define BULK_CMD_TRACE 0x04U
 #define BULK_CMD_TRACE_RAW 0x05U
+#define BULK_CMD_TOUCH_RAW 0x06U
 #define BULK_CMD_OTA_BEGIN 0x10U
 #define BULK_CMD_OTA_DATA 0x11U
 #define BULK_CMD_OTA_END 0x12U
@@ -41,6 +42,8 @@
 #define BULK_HASH_ERROR 4U
 #define BULK_BAD_OFFSET 5U
 #define BULK_NO_UPDATE 6U
+#define BULK_UNSUPPORTED 7U
+#define BULK_MAX_REPLY 128U
 
 static atomic_bool update_active;
 static bool update_ready;
@@ -92,6 +95,11 @@ static void put16(uint8_t *p, uint16_t value) { p[0] = (uint8_t)value; p[1] = (u
 static void put32(uint8_t *p, uint32_t value)
 {
     for (unsigned i = 0; i < 4; ++i) p[i] = (uint8_t)(value >> (8U * i));
+}
+static void put64(uint8_t *p, uint64_t value)
+{
+    put32(p, (uint32_t)value);
+    put32(p + 4, (uint32_t)(value >> 32));
 }
 
 bool tabpad_bulk_update_active(void) { return atomic_load(&update_active); }
@@ -177,8 +185,8 @@ static uint8_t finish_update(void)
 static void send_reply(uint8_t command, uint32_t sequence, uint8_t status,
                        const uint8_t *data, uint16_t size)
 {
-    uint8_t reply[BULK_HEADER_BYTES + 32];
-    if (size > 31) return;
+    uint8_t reply[BULK_HEADER_BYTES + 1U + BULK_MAX_REPLY];
+    if (size > BULK_MAX_REPLY) return;
     reply[0] = BULK_MAGIC_0; reply[1] = BULK_MAGIC_1;
     reply[2] = BULK_MAGIC_2; reply[3] = BULK_MAGIC_3;
     reply[4] = BULK_VERSION;
@@ -201,7 +209,7 @@ static void handle_request(const uint8_t *frame, uint16_t length)
     uint8_t command = frame[5];
     uint32_t sequence = get32(frame + 8);
     const uint8_t *data = frame + BULK_HEADER_BYTES;
-    uint8_t reply[31] = {0};
+    uint8_t reply[BULK_MAX_REPLY] = {0};
     uint16_t reply_size = 0;
     uint8_t status = BULK_OK;
     bool reboot = false;
@@ -270,6 +278,27 @@ static void handle_request(const uint8_t *frame, uint16_t length)
         if (length != 1 || data[0] > 1) status = BULK_BAD_REQUEST;
         else touch_trace_enable_raw(data[0] != 0);
         break;
+    case BULK_CMD_TOUCH_RAW: {
+        if (length != 4) { status = BULK_BAD_REQUEST; break; }
+        if (atomic_load(&controller_kind) != 2) { status = BULK_UNSUPPORTED; break; }
+        st712x_raw_frame_t raw;
+        if (!st712x_fast_get_raw(get32(data), &raw)) {
+            status = BULK_NO_UPDATE;
+            break;
+        }
+        put32(reply, raw.sequence);
+        put64(reply + 4, raw.timestamp_us);
+        put32(reply + 12, raw.read_us);
+        reply[16] = raw.result;
+        reply[17] = raw.firmware;
+        reply[18] = raw.slots;
+        reply[19] = raw.length;
+        put16(reply + 20, raw.max_x);
+        put16(reply + 22, raw.max_y);
+        memcpy(reply + 24, raw.data, raw.length);
+        reply_size = 24U + raw.length;
+        break;
+    }
     case BULK_CMD_OTA_BEGIN: status = begin_update(data, length); break;
     case BULK_CMD_OTA_DATA: status = write_update(data, length); break;
     case BULK_CMD_OTA_END:
