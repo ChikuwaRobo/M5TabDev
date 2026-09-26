@@ -51,8 +51,10 @@ static void begin(gesture_state_t *state, const gesture_sample_t *sample)
     if (sample->count > 0) {
         state->ids[0] = sample->points[0].id;
         state->ids[1] = sample->count > 1 ? sample->points[1].id : 0;
-        int x = 0, y = 0;
-        positions(state, sample, &x, &y);
+        /* Gestures use at most two contacts. Do not look past ids[2] when
+           the controller reports three or more simultaneous contacts. */
+        int x = sample->points[0].x, y = sample->points[0].y;
+        if (sample->count <= 2) positions(state, sample, &x, &y);
         state->start_x = state->last_x = x;
         state->start_y = state->last_y = y;
         if (sample->count == 1 && state->last_tap_valid &&

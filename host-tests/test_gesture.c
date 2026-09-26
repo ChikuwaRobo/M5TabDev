@@ -29,6 +29,21 @@ static unsigned sample(uint32_t t, uint8_t count, uint8_t id0, int x0, int y0,
 
 static void reset(void) { gesture_reset(&state); }
 
+static void extra_contacts_are_ignored(void)
+{
+    reset();
+    gesture_sample_t s = {.time_ms = 10, .count = 5};
+    for (unsigned i = 0; i < s.count; ++i) {
+        s.points[i] = (gesture_point_t){.id = (uint8_t)i, .x = (int16_t)(20 * i), .y = 50};
+    }
+    assert(gesture_process(&state, &s, events) == 0);
+    s.time_ms = 20;
+    assert(gesture_process(&state, &s, events) == 0);
+    s.count = 0;
+    s.time_ms = 30;
+    assert(gesture_process(&state, &s, events) == 0);
+}
+
 static void tap_and_double_click(void)
 {
     reset();
@@ -94,6 +109,7 @@ int main(void)
     drag();
     right_click_and_scroll();
     id_changes_and_disconnect();
+    extra_contacts_are_ignored();
     puts("gesture sequences passed");
     return 0;
 }
