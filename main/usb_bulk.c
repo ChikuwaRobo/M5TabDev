@@ -262,7 +262,14 @@ static void handle_request(const uint8_t *frame, uint16_t length)
         put32(reply + 16, stats.errors);
         put32(reply + 20, stats.last_read_us);
         put32(reply + 24, stats.max_read_us);
-        reply_size = 28;
+        put32(reply + 28, stats.sensor_scan_hz);
+        put32(reply + 32, stats.sensor_counter);
+        reply[36] = stats.device_status;
+        reply[37] = stats.device_control;
+        reply[38] = stats.misc_info;
+        reply[39] = stats.misc_control;
+        reply[40] = stats.diagnostic_valid;
+        reply_size = 41;
         break;
     }
     case BULK_CMD_SET_MODE:

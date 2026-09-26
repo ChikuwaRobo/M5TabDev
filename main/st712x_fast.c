@@ -17,10 +17,14 @@
 #define TOUCH_I2C_FALLBACK_HZ 100000U
 #define TOUCH_RESYNC_US 50000
 #define ST712X_REPORT_REG 0x0010
+#define ST712X_SENSING_COUNTER_REG 0x000a
+#define ST712X_SCAN_SAMPLE_US 1000000
 #define ST712X_DIFF_ENABLE_REG 0x0130
 #define ST712X_DIFF_META_REG 0x0131
 #define ST712X_DEVICE_CONTROL_REG 0x0002
+#define ST712X_DEVICE_STATUS_REG 0x0001
 #define ST712X_MISC_INFO_REG 0x00f0
+#define ST712X_MISC_CONTROL_REG 0x00f1
 #define ST712X_PROFILE_REG 0x005a
 #define ST712X_PROXIMITY_ENABLE 0x20U
 #define ST712X_WITH_PROX_RAW 0x04U
@@ -33,6 +37,8 @@ static esp_lcd_panel_io_handle_t io;
 static uint32_t io_speed_hz;
 static uint8_t max_slots;
 static int64_t last_read_us;
+static int64_t last_scan_sample_us;
+static uint16_t last_sensor_counter;
 static unsigned consecutive_errors;
 static gesture_sample_t cached;
 static st712x_fast_stats_t stats;
@@ -266,6 +272,41 @@ static void touch_irq(void *arg)
     if (wake) portYIELD_FROM_ISR();
 }
 
+static void sample_scan_rate(int64_t now_us)
+{
+    if (now_us - last_scan_sample_us < ST712X_SCAN_SAMPLE_US) return;
+    uint8_t raw[2];
+    if (esp_lcd_panel_io_rx_param(io, ST712X_SENSING_COUNTER_REG,
+                                  raw, sizeof(raw)) != ESP_OK) return;
+    uint16_t counter = ((uint16_t)raw[0] << 8) | raw[1];
+    if (last_scan_sample_us != 0) {
+        uint32_t elapsed = (uint32_t)(now_us - last_scan_sample_us);
+        uint16_t delta = (uint16_t)(counter - last_sensor_counter);
+        stats.sensor_scan_hz = (uint32_t)(((uint64_t)delta * 1000000U + elapsed / 2U) / elapsed);
+    }
+    stats.sensor_counter = counter;
+    last_sensor_counter = counter;
+    last_scan_sample_us = now_us;
+    /* Read only published mode registers. Never guess at undocumented
+       rate-control addresses or write the display/touch firmware table. */
+    struct {
+        uint16_t reg;
+        uint8_t *value;
+    } const diagnostic[] = {
+        { ST712X_DEVICE_STATUS_REG, &stats.device_status },
+        { ST712X_DEVICE_CONTROL_REG, &stats.device_control },
+        { ST712X_MISC_INFO_REG, &stats.misc_info },
+        { ST712X_MISC_CONTROL_REG, &stats.misc_control },
+    };
+    stats.diagnostic_valid = 0;
+    for (unsigned i = 0; i < sizeof(diagnostic) / sizeof(diagnostic[0]); ++i) {
+        if (esp_lcd_panel_io_rx_param(io, diagnostic[i].reg,
+                                      diagnostic[i].value, 1) == ESP_OK) {
+            stats.diagnostic_valid |= 1U << i;
+        }
+    }
+}
+
 esp_err_t st712x_fast_start_irq(TaskHandle_t task)
 {
     if (!task) return ESP_ERR_INVALID_ARG;
@@ -326,6 +367,7 @@ esp_err_t st712x_fast_read(gesture_sample_t *sample)
             matrix_state(4);
         }
     }
+    /* INT signals fresh data. Poll occasionally to recover a missed edge. */
     if (gpio_get_level(BSP_LCD_TOUCH_INT) == 0 ||
         now_us - last_read_us >= TOUCH_RESYNC_US) {
         uint8_t frame[ST712X_FRAME_BYTES(ST712X_MAX_SLOTS)];
@@ -384,6 +426,7 @@ esp_err_t st712x_fast_read(gesture_sample_t *sample)
         }
         if (decoded == ST712X_FRAME_UPDATED) ++stats.frames;
     }
+    sample_scan_rate(esp_timer_get_time());
     *sample = cached;
     sample->time_ms = (uint32_t)(esp_timer_get_time() / 1000);
     return ESP_OK;

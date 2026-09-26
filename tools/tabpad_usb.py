@@ -213,16 +213,37 @@ class WinUSB:
                             struct.pack("<I", sequence),
                             allow_no_update=True)
 
+    def stats(self):
+        payload = self.command(CMD_STATS)
+        if len(payload) < 28:
+            raise RuntimeError("Truncated device statistics")
+        values = struct.unpack_from("<7I", payload)
+        if len(payload) >= 36:
+            values += struct.unpack_from("<2I", payload, 28)
+        if len(payload) >= 41:
+            values += tuple(payload[36:41])
+        return values
+
 
 def print_status(device):
     info = device.command(CMD_INFO)
     protocol, mode, updating, ready, subtype, slot_size = struct.unpack("<BBBBBI", info[:9])
-    stats = struct.unpack("<7I", device.command(CMD_STATS))
+    stats = device.stats()
     print(f"Protocol {protocol}, HID mode {mode} (3=PTP), OTA slot {subtype:#04x}")
     print(f"Update active={bool(updating)}, ready={bool(ready)}, slot size={slot_size:,} B")
     print(f"Uptime={stats[0]} ms, I2C={stats[1]:,} Hz, reads={stats[2]}, "
           f"frames={stats[3]}, errors={stats[4]}")
     print(f"I2C last={stats[5]} us, max={stats[6]} us")
+    if len(stats) >= 9:
+        print(f"IC sensing={stats[7]} Hz, counter={stats[8]}")
+    if len(stats) >= 14:
+        names = ("Normal", "Init", "Error", "SmartWakeup", "Idle",
+                 "PowerDown", "Pre-SmartWakeup", "Proximity", "TRGT Proximity")
+        state = stats[9] & 0x0f
+        state_name = names[state] if state < len(names) else "reserved"
+        print(f"IC status={stats[9]:#04x} ({state_name}), control={stats[10]:#04x}, "
+              f"misc_info={stats[11]:#04x}, misc_control={stats[12]:#04x}, "
+              f"valid={stats[13]:#04x}")
     if len(info) >= 24:
         boot, ota0, ota1, reset, set_count, reset_count, last_id, last_type, last_value = (
             struct.unpack_from("<BBBBIIBBB", info, 9))
@@ -237,6 +258,13 @@ def print_status(device):
               "2=display ready, 3=USB ready, 4=confirmed)")
     if len(info) >= 31:
         print(f"Touch controller={['unknown', 'GT911', 'ST712x'][info[30]] if info[30] < 3 else info[30]}")
+        if info[30] == 2:
+            raw = device.touch_raw(0xffffffff)
+            if raw is not None:
+                from touch_raw import decode
+                firmware = decode(raw).firmware
+                variant = {1: "ST7121", 3: "ST7123"}.get(firmware, "unknown")
+                print(f"Touch firmware version={firmware}, Tab5 display variant={variant}")
 
 
 def update(device, path):

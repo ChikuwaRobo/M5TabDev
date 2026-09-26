@@ -28,7 +28,7 @@
 | コマンド | 要求データ | 成功時の応答データ |
 | --- | --- | --- |
 | `0x01` INFO | なし | protocol u8、input mode u8、updating u8、ready u8、running partition subtype u8、partition size u32、boot partition subtype u8、ota0/ota1 state 各 u8、reset reason u8、HID SetFeature/USB reset 回数 各 u32、直近 SET の ID/type/value 各 u8、HID GetFeature 回数 u32、直近 GET の ID u8、OTA 起動段階 u8、タッチ IC 種別 u8（1=GT911、2=ST712x） |
-| `0x02` STATS | なし | uptime ms、I²C Hz、reads、frames、errors、last read µs、max read µs（各 u32） |
+| `0x02` STATS | なし | uptime ms、I²C Hz、reads、frames、errors、last read µs、max read µs、IC 走査 Hz、Sensing Counter（各 u32）。続いて公開レジスタ `0x0001` Status、`0x0002` Device Control、`0x00F0` Misc Info、`0x00F1` Misc Control、各読取成功を示す valid ビット（順に bit 0–3）を各 u8。合計 41 バイト。旧版の 28/36 バイト応答もクライアントは受け付ける |
 | `0x03` SET_MODE | 0 または 3 の u8 | なし。診断用の入力モード強制切替 |
 | `0x04` TRACE | 次に読む記録番号 u32。`0xffffffff` は最新 | 記録番号 u32、時刻 ms u32、接点数 u8、最初の 2 接点の ID u8・X/Y i16、最初のマウスイベントの X/Y i16・イベント数 u8・ボタン u8、高速経路フラグ u8、GT911 生 ID 2 個を各 4 bit で格納した u8（`0xff` は未取得）。記録がなければ状態コード 6 |
 | `0x05` TRACE_RAW | 有効化 1 / 無効化 0 の u8 | なし。GT911 経路のみ診断中に追加の I²C 読み取りを行う |
@@ -43,7 +43,7 @@
 | `0x13` REBOOT | なし | なし。応答後に再起動 |
 | `0x14` OTA_ABORT | なし | なし。進行中の更新を中止 |
 
-`TOUCH_RAW` 応答は記録番号 u32、取得開始時刻 µs u64、I²C 読み取り時間 µs u32、デコード結果 u8（0=異常、1=変化なし、2=更新）、IC FW u8、slot 数 u8、レジスタ長 u8、IC の X/Y 範囲各 u16、その後にレジスタ `0x0010` からの生バイト列が続きます。長さは `4 + 7 × slot 数` です。最新 64 レポートを保存し、要求した番号が古すぎる場合は最古の残存レポートを返します。取得は HID 用 I²C 読み取りを複製するだけで、Bulk 診断による追加の I²C 転送はありません。ST712x の接点 ID は slot 番号です。
+`TOUCH_RAW` 応答は記録番号 u32、取得開始時刻 µs u64、I²C 読み取り時間 µs u32、デコード結果 u8（0=異常、1=変化なし、2=更新）、IC FW u8、slot 数 u8、レジスタ長 u8、IC の X/Y 範囲各 u16、その後にレジスタ `0x0010` からの生バイト列が続きます。長さは `4 + 7 × slot 数` です。最新 64 レポートを保存し、要求した番号が古すぎる場合は最古の残存レポートを返します。取得は HID 用 I²C 読み取りを複製するだけです。走査カウンタ測定のためにファームが約 1 秒ごとに 2 バイトを別途読みます。ST712x の接点 ID は slot 番号です。
 
 `MATRIX_CONTROL` の初期値は停止です。有効時に限り、タッチタスクが IC の `ExDiffEn` を設定し、座標更新に伴う差分 package を読みます。package を返さないファームウェアでは、IC の対応ビットがある場合に 1D Prox.Raw 取得へ切り替えます。1 回の取得後は差分報告／近接モードを解除し、最短 200 ms 間隔で再取得します。GUI が停止や異常終了した場合も、最後の有効要求から 3 秒で解除します。停止中は追加の I²C 読み取りを行いません。`MATRIX_INFO.state` は 0=停止、1=2D 待機、2=2D 取得済み、3=I²C エラー、4=非対応、5=1D 取得済み、6=1D 待機です。2D package は先頭 2 バイトが ID/Tx/Rx、続く 98 バイトが 7×7 ノードの差分値（符号付き 16 bit、上位バイト先）、最後が checksum です。1D Prox.Raw は 1 バイトのモードと最大 72 個の 16 bit 値です。X/Y チャンネル境界は IC の公開資料に記載がないため GUI 側で仮設定します。
 

@@ -13,7 +13,7 @@ ESP-IDF v6.1 / ESP32-P4 向けの USB 複合デバイスです。Tab5 の USB-C 
 
 電源投入時は互換マウスの入力モード 0 で始まります。Windows が Feature Report で入力モード 3 を要求すると、すべての接点が離れた後に PTP 報告へ切り替えます。USB 再接続時はモード 0 に戻します。PTP の画面は横向き 1280 × 720、座標の原点は左上です。マウスモードでは 1 本指移動、短いタップ、2 本指タップ、2 本指スクロール、ダブルタップ保持によるドラッグを使えます。しきい値は [gesture.h](main/gesture.h) にあります。
 
-ST7121/ST7123 は割り込み駆動の高速読み取りで、座標テーブルのスロット番号を接点 ID として使います。BSP 経路では IC の ID を優先し、ID が重複した場合に限り位置から補います。LVGL にはタッチ入力を登録せず、表示と USB 接続状態に使います。接続した実機は ST712x 経路で 400 kHz I²C、2 接点の ID `(0, 1)` を確認しました。
+ST7121/ST7123 は INT 通知を優先し、50 ms の予備読み取りを行い、座標テーブルのスロット番号を接点 ID として使います。IC 自身の走査周波数は `status` または GUI の Sensing Counter 値で確認します。BSP 経路では IC の ID を優先し、ID が重複した場合に限り位置から補います。LVGL にはタッチ入力を登録せず、表示と USB 接続状態に使います。接続した実機は ST712x 経路で 400 kHz I²C、2 接点の ID `(0, 1)` を確認しました。
 
 ## ビルドと初回書き込み
 
@@ -56,4 +56,4 @@ C:\Python313\python.exe tools\tabpad_usb.py reboot
 4. USB 抜き差し、スリープ復帰、OTA 更新と再起動を確認する。
 5. IC ごとの座標範囲・接点 ID・読取周期・遅延を計測し、PTP の物理寸法としきい値を調整する。
 
-参照資料: [タッチ性能調査](Tab5_touch_performance_assessment.md)、[タッチ IC 資料](Tab5_touch_chip_references.md)、[初期実装計画](Tab5_USB_touchpad_plan.md)。
+参照資料: [120/180 Hz 設定調査と実機試験](ST7121_120_180Hz_research.md)、[更新レート調査と実測](Touch_scan_rate.md)、[タッチ性能調査](Tab5_touch_performance_assessment.md)、[タッチ IC 資料](Tab5_touch_chip_references.md)、[初期実装計画](Tab5_USB_touchpad_plan.md)。

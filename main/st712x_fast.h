@@ -44,6 +44,13 @@ typedef struct {
     uint32_t errors;
     uint32_t last_read_us;
     uint32_t max_read_us;
+    uint32_t sensor_scan_hz;
+    uint16_t sensor_counter;
+    uint8_t device_status;
+    uint8_t device_control;
+    uint8_t misc_info;
+    uint8_t misc_control;
+    uint8_t diagnostic_valid; /* Bits 0..3 correspond to the four registers above. */
 } st712x_fast_stats_t;
 
 /* ST7121/ST7123 only. The GT911 continues to use the Tab5 BSP driver. */

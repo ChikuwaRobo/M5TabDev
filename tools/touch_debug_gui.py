@@ -62,9 +62,14 @@ class Reader(threading.Thread):
                     matrix_sent = False
                     heartbeat_at = 0.0
                     info_at = 0.0
+                    stats_at = 0.0
                     try:
                         while not self.stop.is_set():
                             now = time.monotonic()
+                            if now >= stats_at:
+                                stats = device.stats()
+                                self.emit("scan_rate", stats[7] if len(stats) >= 9 else None)
+                                stats_at = now + 1.0
                             wanted = self.matrix_enabled.is_set()
                             if wanted != matrix_sent or (wanted and now >= heartbeat_at):
                                 device.matrix_control(wanted)
@@ -127,7 +132,8 @@ class App:
         self.gaps = 0
         self.paused = False
         self.status = tk.StringVar(value="Connecting to Tab5…")
-        self.rate = tk.StringVar(value="I²C reports: 0 Hz   Coordinates: 0 Hz   Matrix: off")
+        self.rate = tk.StringVar(value="I²C reports: 0 Hz   IC scan: measuring   Coordinates: 0 Hz   Matrix: off")
+        self.sensor_scan_hz = None
         self.metrics = tk.StringVar(value="Waiting for report")
         self.details = tk.StringVar(value="")
         self.matrix_details = tk.StringVar(value="Matrix acquisition is off")
@@ -223,11 +229,14 @@ class App:
             if kind == "status":
                 self.status.set(value)
                 if value.startswith("Disconnected"):
+                    self.sensor_scan_hz = None
                     self.last_seq = None
                     self.last_coordinates = None
                     self.read_times.clear()
                     self.update_times.clear()
                     self.matrix_times.clear()
+            elif kind == "scan_rate":
+                self.sensor_scan_hz = value
             elif kind == "frame":
                 now = time.monotonic()
                 self.read_times.append(now)
@@ -270,8 +279,10 @@ class App:
             while samples and samples[0] < now - 1.0:
                 samples.popleft()
         matrix_rate = f"{len(self.matrix_times)} Hz" if self.matrix_checked.get() else "off"
+        scan_rate = f"{self.sensor_scan_hz} Hz" if self.sensor_scan_hz is not None else "unavailable"
         self.rate.set(f"実測 I²C 取得: {len(self.read_times)} Hz   "
-                      f"座標更新: {len(self.update_times)} Hz   "
+                      f"IC 走査: {scan_rate}   "
+                      f"座標付き報告: {len(self.update_times)} Hz   "
                       f"マトリクス／分布: {matrix_rate}   （直近 1 秒）")
         if not self.stop.is_set():
             self.root.after(250, self.update_rate)
@@ -311,8 +322,10 @@ class App:
             f"I²C {report.read_us} µs   result {report.result} "
             f"(0=invalid, 1=no change, 2=updated)   gaps {self.gaps}   "
             f"saved {len(self.history)}/20000")
+        variant = {1: "ST7121", 3: "ST7123"}.get(report.firmware, "ST712x")
         self.details.set(
-            f"ST712x FW {report.firmware}   raw range {report.max_x} × {report.max_y}   "
+            f"{variant} "
+            f"FW {report.firmware}   raw range {report.max_x} × {report.max_y}   "
             f"slots {report.slots}   flags 0x{report.data[0]:02X}   "
             f"active {len(positions.active) if positions else '—'}"
             + ("   (last coordinate update)" if report.result == 1 else ""))
