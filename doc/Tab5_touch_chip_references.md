@@ -36,7 +36,7 @@ ESPHome 方式なら 1 回の読み取り長は `4 + 7N` バイト。`N=10` な�
 
 ## 現行実装との差と改善順序
 
-ローカルの [ST712x ドライバー](managed_components/espressif__esp_lcd_touch_st7123/esp_lcd_touch_st7123.c) は `0x0010`、`0x0009`、`0x0014` 以降を分けて読み、有効点を配列に詰め直す。`get_track_id` は設定せず、現行 [アプリ](main/app_main.c) が受け取る `track_id` は ST7121 で全点 `0`。2 指の区別には使えない。最大接点数の値を固定長 `touch_report[10]` に対して検証していない点も改修対象。
+当初の [BSP 付属 ST712x ドライバー](../managed_components/espressif__esp_lcd_touch_st7123/esp_lcd_touch_st7123.c) は接点 ID を公開せず、複数接点の識別が課題だった。現在は [専用ドライバー](../main/st712x_fast.c)で元のスロット番号を保持している。現行仕様と実測は [プロジェクト README](../README.md) と [更新レート調査](Touch_scan_rate.md)を参照。
 
 1. **読み取り専用の測定を先行:** 起動時に FW 識別値・リビジョン・最大 X/Y・最大接点数を記録。指なし、1 指、2 指で走査カウンタ増分、INT 間隔、I²C 読み取り時間、HID レポート間隔、I²C エラーを測り、遅延要因を分ける。
 2. **400 kHz 比較:** IC 資料上は規格内。Tab5 の共有 I²C バスを含め、100 kHz とエラー・復帰を比較し、安定後に固定する。
@@ -46,6 +46,6 @@ ESPHome 方式なら 1 回の読み取り長は `4 + 7N` バイト。`N=10` な�
 
 ## 高精度タッチパッドへの判断材料
 
-ST7121P の公称 180 Hz と 10 指は可能性を示すが、**この Tab5 個体で 180 Hz が設定されている証拠ではない**。現行出力は Windows Precision Touchpad ではなく USB HID マウス。Microsoft の [PTP モジュール性能要件](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/touchpad-module-design-for-windows-hck-requirements)、[入力解像度](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/touchpad-input-resolution)、[HID Collection](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/touchpad-windows-precision-touchpad-collection) に照らすには、実効報告レート、物理面積と有効座標から求めた入力解像度、接点 ID の安定性、直線性・ジッタ・端検出・遅延を測る必要がある。表示の 1280×720 ピクセルだけから実タッチ解像度を断定しない。
+ST7121P の公称 180 Hz と 10 指は可能性を示すが、**この Tab5 個体で 180 Hz が設定されている証拠ではない**。現在は USB HID マウス互換モードと Windows Precision Touchpad 入力モードを備える。Microsoft の [PTP モジュール性能要件](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/touchpad-module-design-for-windows-hck-requirements)、[入力解像度](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/touchpad-input-resolution)、[HID Collection](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/touchpad-windows-precision-touchpad-collection) に照らすには、実効報告レート、物理面積と有効座標から求めた入力解像度、接点 ID の安定性、直線性・ジッタ・端検出・遅延を測る必要がある。表示の 1280×720 ピクセルだけから実タッチ解像度を断定しない。
 
 判断を進めるために必要なものは、実機レジスタと INT の測定、パネルの有効タッチ領域の寸法、Microsoft の測定条件に沿う品質試験、Tab5 向け FW レート設定についての M5Stack/Sitronix からの情報である。

@@ -46,7 +46,7 @@ C:\Python313\python.exe tools\tabpad_usb.py reboot
 
 `status` は USB 入力モード、OTA スロット・状態、HID Feature Report 回数、I²C 読み取り統計を表示します。`mode 3` / `mode 0` は PTP/互換マウスを診断用に切り替えます。`update` はイメージを SHA-256 で照合して空き OTA スロットへ書き込み、次回起動先を設定して再起動します。実機で新スロット `0x11` の起動、更新確定、再起動後の維持まで確認しました。USB 切断・転送エラー時には進行中の更新を中止します。更新に認証機構はないため、信頼できる PC とケーブルでのみ利用してください。USB 更新が失敗して起動できない場合はダウンロードモードから `idf.py -p COMx flash` で復旧します。
 
-コマンドのバイナリ形式と状態コードは [USB 複合デバイス仕様](USB_composite_protocol.md)に記載しています。
+コマンドのバイナリ形式と状態コードは [USB 複合デバイス仕様](doc/USB_composite_protocol.md)に記載しています。
 
 ## 実機確認
 
@@ -56,4 +56,4 @@ C:\Python313\python.exe tools\tabpad_usb.py reboot
 4. USB 抜き差し、スリープ復帰、OTA 更新と再起動を確認する。
 5. IC ごとの座標範囲・接点 ID・読取周期・遅延を計測し、PTP の物理寸法としきい値を調整する。
 
-参照資料: [120/180 Hz 設定調査と実機試験](ST7121_120_180Hz_research.md)、[更新レート調査と実測](Touch_scan_rate.md)、[タッチ性能調査](Tab5_touch_performance_assessment.md)、[タッチ IC 資料](Tab5_touch_chip_references.md)、[初期実装計画](Tab5_USB_touchpad_plan.md)。
+参照資料: [技術資料一覧](doc/README.md)。ハードウェア変更の比較は [PaperS3 / Paper v1.1 の評価](doc/hardware/PaperS3_Paper_v1_1_assessment.md)を参照。

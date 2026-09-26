@@ -27,6 +27,6 @@ ST7123 公開プロトコルの `0x000A–0x000B` は **Sensing Counter** で、
 - [Sitronix ST7123 Interface Protocol V01.11](https://dl.espressif.com/AE/esp-iot-solution/ST7123%2BTDDI%2BInterface%2BProtocol%2BV01.11.pdf)、6.3–6.4、6.9 節。
 - [Sitronix ST7121P Datasheet V1.0](https://www.display-lcd.com/data/upload/admin/202509/68b935053144a.pdf)、Touch Features と I²C Timing。
 - [Apache NuttX ST7123 driver documentation](https://github.com/apache/nuttx/blob/master/Documentation/components/drivers/character/input/st7123.rst)、400 kHz と INT 駆動の実装例。
-- [本プロジェクトの ST712x ドライバ](main/st712x_fast.c) と [USB HID 設定](main/usb_composite.c)。
+- [本プロジェクトの ST712x ドライバ](../main/st712x_fast.c) と [USB HID 設定](../main/usb_composite.c)。
 
 ST7121 の 120/180 Hz 設定に関する中国語圏の資料調査と、Smart Wake bit の実機試験は [ST7121 の 120/180 Hz 設定調査](ST7121_120_180Hz_research.md) に記録した。
