@@ -29,8 +29,8 @@ int main(void)
     put_point(frame, 4, 120, 220);
     CHECK(st712x_frame_decode(frame, sizeof(frame), 10, &sample) == ST712X_FRAME_UPDATED);
     CHECK(sample.count == 2 && sample.time_ms == 123);
-    CHECK(sample.points[0].id == 0 && sample.points[0].x == 519 && sample.points[0].y == 100);
-    CHECK(sample.points[1].id == 4 && sample.points[1].x == 499 && sample.points[1].y == 120);
+    CHECK(sample.points[0].id == 0 && sample.points[0].x == 1079 && sample.points[0].y == 100);
+    CHECK(sample.points[1].id == 4 && sample.points[1].x == 1059 && sample.points[1].y == 120);
 
     frame[0] = 0;
     CHECK(st712x_frame_decode(frame, sizeof(frame), 10, &sample) == ST712X_FRAME_NO_CHANGE);
@@ -41,7 +41,7 @@ int main(void)
     CHECK(st712x_frame_decode(frame, sizeof(frame), 10, &sample) == ST712X_FRAME_UPDATED);
     CHECK(sample.count == 0);
 
-    put_point(frame, 1, 1280, 0);
+    put_point(frame, 1, 720, 0);
     CHECK(st712x_frame_decode(frame, sizeof(frame), 10, &sample) == ST712X_FRAME_INVALID);
     CHECK(sample.count == 0);
     CHECK(st712x_frame_decode(frame, sizeof(frame) - 1, 10, &sample) == ST712X_FRAME_INVALID);

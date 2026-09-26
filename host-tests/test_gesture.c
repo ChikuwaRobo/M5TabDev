@@ -103,6 +103,15 @@ static void id_changes_and_disconnect(void)
     assert(sample(370, 0, 0, 0, 0, 0, 0, 0) == 0);
 }
 
+static void pointer_jump_is_contained(void)
+{
+    reset();
+    sample(0, 1, 1, 100, 100, 0, 0, 0);
+    assert(sample(4, 1, 1, 500, 500, 0, 0, 0) == 0);
+    assert(sample(8, 1, 1, 550, 470, 0, 0, 0) == 1);
+    assert(events[0].dx == 24 && events[0].dy == -24);
+}
+
 int main(void)
 {
     tap_and_double_click();
@@ -110,6 +119,7 @@ int main(void)
     right_click_and_scroll();
     id_changes_and_disconnect();
     extra_contacts_are_ignored();
+    pointer_jump_is_contained();
     puts("gesture sequences passed");
     return 0;
 }

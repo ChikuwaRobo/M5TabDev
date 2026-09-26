@@ -23,6 +23,7 @@ static uint8_t max_slots;
 static int64_t last_read_us;
 static unsigned consecutive_errors;
 static gesture_sample_t cached;
+static st712x_fast_stats_t stats;
 
 static esp_err_t open_io(uint32_t speed_hz)
 {
@@ -31,6 +32,7 @@ static esp_err_t open_io(uint32_t speed_hz)
     esp_err_t err = esp_lcd_new_panel_io_i2c(bsp_i2c_get_handle(), &cfg, &io);
     if (err == ESP_OK) {
         io_speed_hz = speed_hz;
+        stats.i2c_hz = speed_hz;
     }
     return err;
 }
@@ -113,8 +115,13 @@ esp_err_t st712x_fast_read(gesture_sample_t *sample)
         now_us - last_read_us >= TOUCH_RESYNC_US) {
         uint8_t frame[ST712X_FRAME_BYTES(ST712X_MAX_SLOTS)];
         size_t bytes = ST712X_FRAME_BYTES(max_slots);
+        int64_t started_us = esp_timer_get_time();
         esp_err_t err = esp_lcd_panel_io_rx_param(io, ST712X_REPORT_REG, frame, bytes);
+        ++stats.reads;
+        stats.last_read_us = (uint32_t)(esp_timer_get_time() - started_us);
+        if (stats.last_read_us > stats.max_read_us) stats.max_read_us = stats.last_read_us;
         if (err != ESP_OK) {
+            ++stats.errors;
             ++consecutive_errors;
             if (consecutive_errors == 1 || consecutive_errors % 100 == 0) {
                 ESP_LOGW(TAG, "I2C read failed (%s), count %u", esp_err_to_name(err), consecutive_errors);
@@ -131,11 +138,18 @@ esp_err_t st712x_fast_read(gesture_sample_t *sample)
         last_read_us = now_us;
         st712x_frame_result_t decoded = st712x_frame_decode(frame, bytes, max_slots, &cached);
         if (decoded == ST712X_FRAME_INVALID) {
+            ++stats.errors;
             ESP_LOGW(TAG, "Invalid touch frame");
             return ESP_ERR_INVALID_RESPONSE;
         }
+        if (decoded == ST712X_FRAME_UPDATED) ++stats.frames;
     }
     *sample = cached;
     sample->time_ms = (uint32_t)(esp_timer_get_time() / 1000);
     return ESP_OK;
+}
+
+void st712x_fast_get_stats(st712x_fast_stats_t *out)
+{
+    if (out) *out = stats;
 }

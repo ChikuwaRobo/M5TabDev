@@ -3,3 +3,5 @@
 /sdkconfig
 /sdkconfig.old
 /host-tests/build/
+/tools/__pycache__/
+/touch_trace.csv

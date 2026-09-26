@@ -3,6 +3,12 @@
 #include <string.h>
 
 static int abs_int(int x) { return x < 0 ? -x : x; }
+static int limit_int(int x, int limit)
+{
+    if (x > limit) return limit;
+    if (x < -limit) return -limit;
+    return x;
+}
 
 static void emit(gesture_event_t *events, unsigned *n, int dx, int dy, int wheel, uint8_t buttons)
 {
@@ -123,6 +129,14 @@ unsigned gesture_process(gesture_state_t *state, const gesture_sample_t *sample,
     }
     const int dx = x - state->last_x;
     const int dy = y - state->last_y;
+    if (state->count == 1 &&
+        (abs_int(dx) > GESTURE_POINTER_JUMP_PX ||
+         abs_int(dy) > GESTURE_POINTER_JUMP_PX)) {
+        state->last_x = x;
+        state->last_y = y;
+        state->tap_possible = false;
+        return n;
+    }
     const int from_x = x - state->start_x;
     const int from_y = y - state->start_y;
     if (abs_int(from_x) > GESTURE_TAP_MOVE_PX || abs_int(from_y) > GESTURE_TAP_MOVE_PX ||
@@ -138,8 +152,11 @@ unsigned gesture_process(gesture_state_t *state, const gesture_sample_t *sample,
             emit(events, &n, 0, 0, 0, GESTURE_BUTTON_LEFT);
         }
         if (dx || dy) {
-            emit(events, &n, dx * GESTURE_POINTER_GAIN_NUM / GESTURE_POINTER_GAIN_DEN,
-                 dy * GESTURE_POINTER_GAIN_NUM / GESTURE_POINTER_GAIN_DEN, 0,
+            emit(events, &n,
+                 limit_int(dx * GESTURE_POINTER_GAIN_NUM / GESTURE_POINTER_GAIN_DEN,
+                           GESTURE_POINTER_MAX_STEP),
+                 limit_int(dy * GESTURE_POINTER_GAIN_NUM / GESTURE_POINTER_GAIN_DEN,
+                           GESTURE_POINTER_MAX_STEP), 0,
                  state->left_down ? GESTURE_BUTTON_LEFT : 0);
         }
     } else {

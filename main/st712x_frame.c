@@ -2,8 +2,8 @@
 
 #include <stdbool.h>
 
-#define TOUCH_RAW_X_MAX 1280U
-#define TOUCH_RAW_Y_MAX 720U
+#define TOUCH_RAW_X_MAX 720U
+#define TOUCH_RAW_Y_MAX 1280U
 #define ST712X_WITH_COORD 0x08U
 #define ST712X_VALID_POINT 0x80U
 #define ST712X_COORD_HIGH_MASK 0x3fU
