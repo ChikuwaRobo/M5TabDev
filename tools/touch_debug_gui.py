@@ -3,6 +3,7 @@
 import csv
 from collections import deque
 from datetime import datetime
+from math import sqrt
 from pathlib import Path
 import queue
 import sys
@@ -14,6 +15,22 @@ from tkinter import filedialog, messagebox, ttk
 from tabpad_usb import WinUSB
 from touch_matrix import ProfileSnapshot, assemble, decode_info, decode_profile
 from touch_raw import CSV_HEADER, csv_rows, decode
+
+
+def area_radius(area):
+    """Keep a zero-area contact visible; make rendered disc area grow with Area."""
+    return 5.0 + 27.0 * sqrt(max(0, min(255, area)) / 255.0)
+
+
+def intensity_color(intensity):
+    """Fixed 0..255 scale: blue -> amber -> red."""
+    value = max(0, min(255, intensity))
+    if value <= 128:
+        low, high, ratio = (49, 130, 246), (250, 204, 21), value / 128.0
+    else:
+        low, high, ratio = (250, 204, 21), (239, 68, 68), (value - 128) / 127.0
+    rgb = tuple(round(a + (b - a) * ratio) for a, b in zip(low, high))
+    return "#{:02x}{:02x}{:02x}".format(*rgb)
 
 
 class Reader(threading.Thread):
@@ -142,6 +159,10 @@ class App:
                                 highlightthickness=0)
         self.canvas.pack(fill="both", expand=True, padx=4, pady=6)
         self.canvas.bind("<Configure>", lambda _event: self.render_latest())
+        self.legend_canvas = tk.Canvas(coordinate_tab, height=40,
+                                       background="#17212b", highlightthickness=0)
+        self.legend_canvas.pack(fill="x", padx=4, pady=(0, 4))
+        self.legend_canvas.bind("<Configure>", lambda _event: self.render_legend())
         ttk.Label(coordinate_tab, textvariable=self.details).pack(anchor="w", padx=4)
         columns = ("slot", "valid", "raw_x", "raw_y", "screen_x", "screen_y",
                    "area", "intensity", "reserved")
@@ -262,7 +283,7 @@ class App:
         positions = self.last_coordinates
         width = max(self.canvas.winfo_width(), 200)
         height = max(self.canvas.winfo_height(), 100)
-        pad = 25
+        pad = 38
         plot_w, plot_h = width - 2 * pad, height - 2 * pad
         self.canvas.delete("all")
         self.canvas.create_rectangle(pad, pad, width-pad, height-pad,
@@ -276,10 +297,15 @@ class App:
             for point in positions.active:
                 x = pad + plot_w * point.screen_x / max(positions.max_y-1, 1)
                 y = pad + plot_h * point.screen_y / max(positions.max_x-1, 1)
-                self.canvas.create_oval(x-13, y-13, x+13, y+13,
-                                        fill="#58d68d", outline="white", width=2)
-                self.canvas.create_text(x+21, y-17, text=f"ID {point.slot}",
-                                        fill="white", anchor="w")
+                radius = area_radius(point.area)
+                self.canvas.create_oval(x-radius, y-radius, x+radius, y+radius,
+                                        fill=intensity_color(point.intensity),
+                                        outline="white", width=2)
+                label_right = x < width / 2
+                self.canvas.create_text(
+                    x + radius + 5 if label_right else x - radius - 5, y,
+                    text=f"ID {point.slot}  A:{point.area}  I:{point.intensity}",
+                    fill="white", anchor="w" if label_right else "e")
         self.metrics.set(
             f"Seq {report.sequence}   device time {report.timestamp_us/1000:.3f} ms   "
             f"I²C {report.read_us} µs   result {report.result} "
@@ -305,6 +331,24 @@ class App:
         self.hex_view.delete("1.0", "end")
         self.hex_view.insert("1.0", "\n".join(lines))
         self.hex_view.configure(state="disabled")
+
+    def render_legend(self):
+        canvas = self.legend_canvas
+        canvas.delete("all")
+        canvas.create_text(8, 20, text="Area  大きさ", fill="white", anchor="w")
+        for value, x in ((0, 145), (128, 205), (255, 275)):
+            radius = 3 + 13 * sqrt(value / 255)
+            canvas.create_oval(x-radius, 20-radius, x+radius, 20+radius,
+                               fill="#9aaaba", outline="white")
+            canvas.create_text(x+radius+3, 20, text=str(value), fill="white", anchor="w")
+        start = 365
+        canvas.create_text(start, 20, text="Intensity  色", fill="white", anchor="w")
+        start += 105
+        for i in range(32):
+            canvas.create_rectangle(start+i*5, 13, start+(i+1)*5, 27,
+                                    fill=intensity_color(round(i*255/31)), outline="")
+        canvas.create_text(start+170, 20, text="0 青 → 128 黄 → 255 赤",
+                           fill="white", anchor="w")
 
     def render_matrix(self):
         self.matrix_canvas.delete("all")
